@@ -1,15 +1,37 @@
-import cv2
+import cv2 as cv
+import numpy as np
+
+kernel = np.ones((3, 3), np.int8)
 
 def show_webcam(mirror=False):
-    cam = cv2.VideoCapture(0)
+    cam = cv.VideoCapture(0)
+    back_subtractor = cv.createBackgroundSubtractorMOG2(history=60, varThreshold=20,detectShadows=True)
+
     while True:
         ret_val, img = cam.read()
         if mirror: 
-            img = cv2.flip(img, 1)
-        cv2.imshow('my webcam', img)
-        if cv2.waitKey(1) == 27: 
+            img = cv.flip(img, 1)
+        
+        """
+        # Smoothing
+        img = cv.bilateralFilter(img, 5, 75, 75)
+
+        # Equalization
+        hsv = cv.cvtColor(img, cv.COLOR_BGR2HSV)
+        h, s, v = cv.split(hsv)
+        clahe = cv.createCLAHE(clipLimit=2.0, tileGridSize=(8,8))
+        v_eq = clahe.apply(v)
+        hsv_eq = cv.merge([h, s, v_eq])
+        img = cv.cvtColor(hsv_eq, cv.COLOR_HSV2BGR) 
+        """
+
+        img = back_subtractor.apply(img)
+        # img = cv.morphologyEx(img, cv.MORPH_OPEN, kernel)
+
+        cv.imshow('my webcam', img)
+        if cv.waitKey(1) == 27: 
             break  # esc to quit
-    cv2.destroyAllWindows()
+    cv.destroyAllWindows()
 
 
 def main():
