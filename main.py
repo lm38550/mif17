@@ -1,11 +1,10 @@
 import cv2 as cv
 import numpy as np
-from open_cam import cam
 
 kernel = np.ones((3, 3), np.int8)
 
 def show_webcam(mirror=False):
-
+    cam = cv.VideoCapture(0)
     back_subtractor = cv.createBackgroundSubtractorMOG2(history=60, varThreshold=20,detectShadows=True)
 
     while True:
