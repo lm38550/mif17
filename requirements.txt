@@ -31,7 +31,7 @@ nbclient==0.10.4
 nbconvert==7.17.0
 nbformat==5.10.4
 numpy==2.4.3
-opencv-python==4.13.0.92; platform_system != "Linux"
+opencv-python==4.13.0.92
 packaging==26.0
 pandocfilters==1.5.1
 parso==0.8.6
