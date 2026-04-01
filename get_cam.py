@@ -1,11 +1,11 @@
 import cv2 as cv
 
-gst_str = (
-    "gst-launch-1.0 icamerasrc ! "
-    "video/x-raw,format=NV12,width=1280,height=960 ! "
+PIPELINE = (
+    "libcamerasrc saturation=0.5 ! "  # 0.0 = niveaux de gris, 1.0 = normal, >1 = saturé
+    "video/x-raw,width=640,height=480,framerate=30/1 ! "
     "videoconvert ! "
     "video/x-raw,format=BGR ! "
-    "appsink emit-signals=True sync=yes max-buffers=1 drop=True"
+    "appsink drop=1"
 )
 
-cam = cv.VideoCapture(gst_str, cv.CAP_GSTREAMER)
+cam = cv.VideoCapture(PIPELINE, cv.CAP_GSTREAMER)
