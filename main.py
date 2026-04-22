@@ -25,8 +25,42 @@ def show_webcam(mirror=False):
         img = cv.cvtColor(hsv_eq, cv.COLOR_HSV2BGR) 
         """
 
-        img = back_subtractor.apply(img)
-        # img = cv.morphologyEx(img, cv.MORPH_OPEN, kernel)
+        mask = back_subtractor.apply(img, learningRate= 0.002)
+        mask = cv.morphologyEx(mask, cv.MORPH_OPEN, kernel)
+
+        contours, _ = cv.findContours(mask, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE)
+
+        if contours:
+            # garder le plus grand contour
+            c = max(contours, key=cv.contourArea)
+
+            # éviter les petits faux positifs
+            if cv.contourArea(c) > 5000:
+                x, y, w, h = cv.boundingRect(c)
+
+                hull = cv.convexHull(c)
+                cv.drawContours(img, [hull], -1, (0,255,0), 2)
+
+                # silhouette entière
+                cv.rectangle(img, (x, y), (x+w, y+h), 255, 2)
+
+                # tête = haut
+                head_h = int(h * 0.25)
+                cv.rectangle(img, (x, y), (x+w, y+head_h), 180, 2)
+
+                # torse = milieu
+                torso_y = y + head_h
+                torso_h = int(h * 0.45)
+                cv.rectangle(img, (x, torso_y), (x+w, torso_y+torso_h), 120, 2)
+
+                # bras/épaules = côtés du torse
+                arm_w = int(w * 0.25)
+
+                # bras gauche
+                cv.rectangle(img, (x, torso_y), (x+arm_w, torso_y+torso_h), 80, 2)
+
+                # bras droit
+                cv.rectangle(img, (x+w-arm_w, torso_y), (x+w, torso_y+torso_h), 80, 2)
 
         cv.imshow('my webcam', img)
         if cv.waitKey(1) == 27: 
