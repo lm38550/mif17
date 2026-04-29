@@ -2,6 +2,8 @@ import cv2 as cv
 import numpy as np
 import time
 
+start = time.perf_counter()
+
 kernel = np.ones((3, 3), np.int8)
 
 def show_webcam():
@@ -9,7 +11,10 @@ def show_webcam():
 
     time.sleep(5)
 
-    back_subtractor = cv.createBackgroundSubtractorMOG2(history=60, varThreshold=20,detectShadows=True)
+    back_subtractor = cv.createBackgroundSubtractorMOG2(history=60, 
+                                                        varThreshold=20, 
+                                                        detectShadows=True)
+    
     clahe = cv.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
 
     saved_frames = []
@@ -29,6 +34,7 @@ def show_webcam():
     cam = cv.VideoCapture(0)
 
     while True:
+        elapsed = time.perf_counter() - start
         ret_val, img = cam.read()
 
         lab = cv.cvtColor(img, cv.COLOR_BGR2Lab)
@@ -38,14 +44,16 @@ def show_webcam():
         contrasted_img = cv.cvtColor(lab, cv.COLOR_Lab2BGR)
         contrasted_img_filtered = cv.bilateralFilter(contrasted_img, 3, 20, 20)
 
-        img = back_subtractor.apply(contrasted_img_filtered)
-        img = cv.morphologyEx(img, cv.MORPH_OPEN, kernel)
+        if elapsed < 20:
+            mog2_img = back_subtractor.apply(contrasted_img_filtered)
+        else:
+            mog2_img = back_subtractor.apply(contrasted_img_filtered, learningRate=0)
+        mog2_img = cv.morphologyEx(mog2_img, cv.MORPH_OPEN, kernel)
 
-        cv.imshow('my webcam contrasted', img)
+        cv.imshow('my webcam contrasted', mog2_img)
         if cv.waitKey(1) == 27: 
             break  # esc to quit
     cv.destroyAllWindows()
-
 
 def main():
     show_webcam()
