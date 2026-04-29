@@ -1,54 +1,54 @@
 import cv2 as cv
 import numpy as np
+import time
 
 kernel = np.ones((3, 3), np.int8)
 
-def show_webcam(mirror=False):
+def show_webcam():
     cam = cv.VideoCapture(0)
+
+    time.sleep(5)
 
     back_subtractor = cv.createBackgroundSubtractorMOG2(history=60, varThreshold=20,detectShadows=True)
     clahe = cv.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
 
+    saved_frames = []
+
+    for _ in range(60):
+        ret_val, img = cam.read()
+        if ret_val:
+            saved_frames.append(img)
+        else:
+            break
+
+    cam.release()
+
+    for frame in saved_frames:
+        back_subtractor.apply(frame)
+
+    cam = cv.VideoCapture(0)
+
     while True:
         ret_val, img = cam.read()
-        if mirror: 
-            img = cv.flip(img, 1)
-        
+
         lab = cv.cvtColor(img, cv.COLOR_BGR2Lab)
 
-        l, a, b = cv.split(lab)
-        final_l = clahe.apply(l)
+        lab[..., 0] = clahe.apply(lab[..., 0])
 
-        final_lab = cv.merge((final_l, a, b))
+        contrasted_img = cv.cvtColor(lab, cv.COLOR_Lab2BGR)
+        contrasted_img_filtered = cv.bilateralFilter(contrasted_img, 3, 20, 20)
 
-        contrasted_img = cv.cvtColor(final_lab, cv.COLOR_Lab2BGR)
+        img = back_subtractor.apply(contrasted_img_filtered)
+        img = cv.morphologyEx(img, cv.MORPH_OPEN, kernel)
 
-        """
-        # Smoothing
-        img = cv.bilateralFilter(img, 5, 75, 75)
-
-        # Equalization
-        hsv = cv.cvtColor(img, cv.COLOR_BGR2HSV)
-        h, s, v = cv.split(hsv)
-        clahe = cv.createCLAHE(clipLimit=2.0, tileGridSize=(8,8))
-        v_eq = clahe.apply(v)
-        hsv_eq = cv.merge([h, s, v_eq])
-        img = cv.cvtColor(hsv_eq, cv.COLOR_HSV2BGR) 
-        """
-
-        # img = back_subtractor.apply(img)
-        # img = cv.morphologyEx(img, cv.MORPH_OPEN, kernel)
-
-        cv.imshow("my webcam", img)
-        cv.imshow('my webcam contrasted', contrasted_img)
+        cv.imshow('my webcam contrasted', img)
         if cv.waitKey(1) == 27: 
             break  # esc to quit
     cv.destroyAllWindows()
 
 
 def main():
-    show_webcam(mirror=True)
-
+    show_webcam()
 
 if __name__ == '__main__':
     main()
