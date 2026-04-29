@@ -6,6 +6,7 @@ kernel = np.ones((3, 3), np.int8)
 def show_webcam(mirror=False):
     cam = cv.VideoCapture(0)
     back_subtractor = cv.createBackgroundSubtractorMOG2(history=60, varThreshold=20,detectShadows=True)
+    learning_rate = 0.02
 
     while True:
         ret_val, img = cam.read()
@@ -25,7 +26,10 @@ def show_webcam(mirror=False):
         img = cv.cvtColor(hsv_eq, cv.COLOR_HSV2BGR) 
         """
 
-        mask = back_subtractor.apply(img, learningRate= 0.002)
+        if(learning_rate >= 0.00005) :
+            learning_rate = learning_rate / 1.01
+
+        mask = back_subtractor.apply(img, learningRate= learning_rate)
         mask = cv.morphologyEx(mask, cv.MORPH_OPEN, kernel)
 
         contours, _ = cv.findContours(mask, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE)
