@@ -1,12 +1,78 @@
 import cv2
 import numpy as np
 from matplotlib import pyplot as plt
+from numpy.ma.core import bitwise_and
 
 backSub = cv2.createBackgroundSubtractorMOG2(
     history=500,  # Nombre de frames utilisées pour apprendre le fond
     varThreshold=16,  # Sensibilité aux changements
     detectShadows=False,  # Désactive la détection des ombres
 )
+
+
+def get_mask(frame, background):
+
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
+
+    diff = cv2.absdiff(frame, background)
+    gray_diff = cv2.cvtColor(diff, cv2.COLOR_BGR2GRAY)
+    _, tresh_diff = cv2.threshold(gray_diff, 20, 255, cv2.THRESH_BINARY)
+
+    open_tresh_diff = cv2.morphologyEx(tresh_diff, cv2.MORPH_OPEN, kernel)
+    close_tresh_diff = cv2.morphologyEx(open_tresh_diff, cv2.MORPH_CLOSE, kernel)
+    blur_diff = cv2.GaussianBlur(close_tresh_diff, (21, 21), 0)
+
+    _, tresh_blur_diff = cv2.threshold(blur_diff, 20, 255, cv2.THRESH_BINARY)
+    tresh_blur_diff_inv = cv2.bitwise_not(tresh_blur_diff)
+
+    return tresh_blur_diff, tresh_blur_diff_inv
+
+
+def run(cam):
+    bg_reff = background_calibration(cam, 30)
+    while True:
+        ret, frame = get_frame(cam)
+
+        frame_blur = cv2.GaussianBlur(frame, (51, 51), 0)
+
+        tresh_blur_diff, tresh_blur_diff_inv = get_mask(frame, bg_reff)
+
+        contours, _ = cv2.findContours(
+            tresh_blur_diff, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+        )
+
+        background = cv2.bitwise_and(frame_blur, frame_blur, mask=tresh_blur_diff_inv)
+        foreground = cv2.bitwise_and(frame, frame, mask=tresh_blur_diff)
+
+        result = cv2.add(foreground, background)
+
+        selected_contours = []
+        for contour in contours:
+            # Ignorer les trop petits contours (bruit)
+            if cv2.contourArea(contour) > 5000:
+                selected_contours.append(contour)
+
+        combined_mask_foreground = np.zeros_like(tresh_blur_diff, dtype=np.uint8)
+        for contour in selected_contours:
+            x, y, w, h = cv2.boundingRect(contour)
+            hull = cv2.convexHull(contour)
+            mask_foreground = np.zeros_like(tresh_blur_diff, dtype=np.uint8)
+            cv2.drawContours(mask_foreground, [hull], -1, 255, -1)
+            combined_mask_foreground = cv2.add(
+                combined_mask_foreground, mask_foreground
+            )
+
+        mask_background = cv2.bitwise_not(combined_mask_foreground)
+
+        background = cv2.bitwise_and(frame_blur, frame_blur, mask=mask_background)
+        foreground = cv2.bitwise_and(frame, frame, mask=combined_mask_foreground)
+
+        result = cv2.add(foreground, background)
+
+        cv2.imshow("bg", result)
+        if cv2.waitKey(1) == 27:
+            break  # esc to quit
+    cv2.destroyAllWindows()
 
 
 def get_frame(cam):
@@ -20,6 +86,17 @@ def get_frame(cam):
         raise ValueError("Impossible de lire la frame")
 
     return ret, frame
+
+
+def background_calibration(cam, nb_frame):
+    print("Starting calibration")
+    buffer = []
+    for _ in range(nb_frame):
+        ret, frame = get_frame(cam)
+        buffer.append(frame)
+    median_frame = np.median(buffer, axis=0).astype(np.uint8)
+    print("Finish calibration")
+    return median_frame
 
 
 MORPH_ITER = 2
@@ -44,7 +121,7 @@ def operation(frame, learning_rate):
     masque = cv2.dilate(masque, kernel, iterations=MORPH_ITER * 2)
     masque = cv2.morphologyEx(masque, cv2.MORPH_CLOSE, kernel, iterations=MORPH_ITER)
 
-    _, masque = cv2.threshold(masque, 150, 255, cv2.THRESH_BINARY)
+    # _, masque = cv2.threshold(masque, 150, 255, cv2.THRESH_BINARY)
 
     if BLUR_MASK > 0:
         masque = cv2.GaussianBlur(masque, (BLUR_MASK, BLUR_MASK), 0)
