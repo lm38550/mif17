@@ -4,16 +4,21 @@ import time
 
 start = time.perf_counter()
 
-kernel = np.ones((3, 3), np.int8)
+KERNEL = cv.getStructuringElement(cv.MORPH_ELLIPSE, (5, 5))
+
+def adjust_gamma(image, gamma=1.0):
+    invGamma = 1.0 / gamma
+    table = np.array([((i / 255.0) ** invGamma) * 255 for i in np.arange(0, 256)]).astype(np.uint8)
+    return cv.LUT(image, table)
 
 def show_webcam():
     cam = cv.VideoCapture(0)
 
     time.sleep(5)
 
-    back_subtractor = cv.createBackgroundSubtractorMOG2(history=60, 
-                                                        varThreshold=20, 
-                                                        detectShadows=True)
+    back_subtractor = cv.createBackgroundSubtractorMOG2(history=120, 
+                                                        varThreshold=40, 
+                                                        detectShadows=False)
     
     clahe = cv.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
 
@@ -37,25 +42,54 @@ def show_webcam():
         elapsed = time.perf_counter() - start
         ret_val, img = cam.read()
 
-        lab = cv.cvtColor(img, cv.COLOR_BGR2Lab)
+        # Correction exposition et contraste
+        img_gamma = adjust_gamma(img, gamma=1.2)
 
-        lab[..., 0] = clahe.apply(lab[..., 0])
+        lab = cv.cvtColor(img_gamma, cv.COLOR_BGR2Lab)
+        l, a, b = cv.split(lab)
+        l_norm = cv.normalize(l, None, 0, 255, cv.NORM_MINMAX)
 
-        contrasted_img = cv.cvtColor(lab, cv.COLOR_Lab2BGR)
+        l_clahe = clahe.apply(l_norm)
+        lab_final = cv.merge((l_clahe, a, b))
+        contrasted_img = cv.cvtColor(lab_final, cv.COLOR_Lab2BGR)
+
+        # Correction du bruit
         contrasted_img_filtered = cv.bilateralFilter(contrasted_img, 3, 20, 20)
 
-        if elapsed < 20:
+        img_blurred = cv.GaussianBlur(contrasted_img_filtered, (51, 51), 0)
+
+        if elapsed < 5:
             mog2_img = back_subtractor.apply(contrasted_img_filtered)
         else:
             mog2_img = back_subtractor.apply(contrasted_img_filtered, learningRate=0)
-        mog2_img = cv.morphologyEx(mog2_img, cv.MORPH_OPEN, kernel)
 
-        cv.imshow('my webcam contrasted', mog2_img)
+        # Masque par MOG2 
+        mog2_img = cv.morphologyEx(mog2_img, cv.MORPH_OPEN, KERNEL)
+        mog2_img = cv.morphologyEx(mog2_img, cv.MORPH_CLOSE, KERNEL)
+
+        _, mog2_binary = cv.threshold(mog2_img, 128, 255, cv.THRESH_BINARY)
+        mask_soft = cv.GaussianBlur(mog2_binary, (31, 31), 0)
+
+        mask_3ch = cv.cvtColor(mask_soft, cv.COLOR_GRAY2BGR)
+        mask_normalized = mask_3ch / 255.0
+
+        output = (contrasted_img_filtered * mask_normalized + img_blurred * (1.0 - mask_normalized)).astype(np.uint8)
+
+        # cv.imshow('image de base', img)
+        # cv.imshow('image contraste', contrasted_img)
+        # cv.imshow('masque', mask_normalized)
+        # cv.imshow('final', output)
+
+        line1 = np.hstack((img.astype(np.uint8), contrasted_img.astype(np.uint8)))
+        line2 = np.hstack((mask_3ch.astype(np.uint8), output.astype(np.uint8)))
+        dashboard = np.vstack((line1, line2))
+        cv.imshow("tableau de bord", dashboard)
+
         if cv.waitKey(1) == 27: 
             break  # esc to quit
     cv.destroyAllWindows()
 
-def main():
+def main(): 
     show_webcam()
 
 if __name__ == '__main__':
