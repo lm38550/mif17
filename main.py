@@ -11,6 +11,12 @@ def adjust_gamma(image, gamma=1.0):
     table = np.array([((i / 255.0) ** invGamma) * 255 for i in np.arange(0, 256)]).astype(np.uint8)
     return cv.LUT(image, table)
 
+def get_roi_mask(shape):
+    mask = np.zeros(shape[:2], dtype=np.uint8)
+    cv.rectangle(mask, (150, 50), (500, 450), 255, -1)
+    mask = cv.GaussianBlur(mask, (51, 51), 0)
+    return mask
+
 def show_webcam():
     cam = cv.VideoCapture(0)
 
@@ -58,16 +64,20 @@ def show_webcam():
 
         img_blurred = cv.GaussianBlur(contrasted_img_filtered, (51, 51), 0)
 
-        if elapsed < 5:
-            mog2_img = back_subtractor.apply(contrasted_img_filtered)
+        if elapsed < 10:
+            mog2_img = back_subtractor.apply(contrasted_img_filtered, learningRate=1.0)
         else:
-            mog2_img = back_subtractor.apply(contrasted_img_filtered, learningRate=0)
+            mog2_img = back_subtractor.apply(contrasted_img_filtered, learningRate=0.0)
 
         # Masque par MOG2 
         mog2_img = cv.morphologyEx(mog2_img, cv.MORPH_OPEN, KERNEL)
         mog2_img = cv.morphologyEx(mog2_img, cv.MORPH_CLOSE, KERNEL)
 
         _, mog2_binary = cv.threshold(mog2_img, 128, 255, cv.THRESH_BINARY)
+
+        roi_mask = get_roi_mask(mog2_binary.shape)
+        mog2_binary = cv.bitwise_and(mog2_binary, roi_mask)
+
         mask_soft = cv.GaussianBlur(mog2_binary, (31, 31), 0)
 
         mask_3ch = cv.cvtColor(mask_soft, cv.COLOR_GRAY2BGR)
