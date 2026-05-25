@@ -1,7 +1,5 @@
 import cv2
 import numpy as np
-from matplotlib import pyplot as plt
-from numpy.ma.core import bitwise_and
 
 backSub = cv2.createBackgroundSubtractorMOG2(
     history=500,  # Nombre de frames utilisées pour apprendre le fond
@@ -28,6 +26,38 @@ def get_mask(frame, background):
     return tresh_blur_diff, tresh_blur_diff_inv
 
 
+def get_mask_HSV(frame, background):
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
+
+    # Convertir en HSV avant le diff
+    frame_hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+    bg_hsv = cv2.cvtColor(background, cv2.COLOR_BGR2HSV)
+
+    # Séparer les canaux
+    h_f, s_f, v_f = cv2.split(frame_hsv)
+    h_b, s_b, v_b = cv2.split(bg_hsv)
+
+    # Diff uniquement sur Hue et Saturation → insensible aux ombres (V)
+    diff_h = cv2.absdiff(h_f, h_b)
+    diff_s = cv2.absdiff(s_f, s_b)
+    diff_v = cv2.absdiff(v_f, v_b)
+
+    # Combiner H et S
+    diff_hs = cv2.addWeighted(diff_h, 0.5, diff_s, 0.5, 0)
+
+    diff_hsv = cv2.addWeighted(diff_hs, 0.7, diff_v, 0.3, 0)
+
+    _, thresh = cv2.threshold(diff_hsv, 20, 255, cv2.THRESH_BINARY)
+
+    open_thresh = cv2.morphologyEx(thresh, cv2.MORPH_OPEN, kernel)
+    close_thresh = cv2.morphologyEx(open_thresh, cv2.MORPH_CLOSE, kernel)
+    blur = cv2.GaussianBlur(close_thresh, (21, 21), 0)
+    _, final = cv2.threshold(blur, 20, 255, cv2.THRESH_BINARY)
+
+    final_inv = cv2.bitwise_not(final)
+    return final, final_inv
+
+
 def run(cam):
     bg_reff = background_calibration(cam, 30)
     while True:
@@ -35,7 +65,7 @@ def run(cam):
 
         frame_blur = cv2.GaussianBlur(frame, (51, 51), 0)
 
-        tresh_blur_diff, tresh_blur_diff_inv = get_mask(frame, bg_reff)
+        tresh_blur_diff, tresh_blur_diff_inv = get_mask_HSV(frame, bg_reff)
 
         contours, _ = cv2.findContours(
             tresh_blur_diff, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
