@@ -8,7 +8,8 @@ PIPELINE = (
     "appsink sync=false max-buffers=1 drop=true"
 )
 
-cam = cv.VideoCapture(PIPELINE, cv.CAP_GSTREAMER)
+cap = cv.VideoCapture(PIPELINE, cv.CAP_GSTREAMER)
+
 
 def reset_camera(cam):
     cam.release()

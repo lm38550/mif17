@@ -1,22 +1,20 @@
-import cv2 as cv
+import cv2
 
-from src.get_cam import cam
-from src.get_yt_video import get_stream_url
-from src.utils import get_frame, operation, run
-
-# video_url = "https://www.youtube.com/watch?v=HDxUFtOezUw"
-# stream_url = get_stream_url(video_url)
+from src.get_cam import cap
+from src.utils import run
 
 LEARNING_FRAMES = 90  # Nb de frames de la phase d'apprentissage (≈3s à 30fps)
 LEARNING_RATE_INIT = 0.001
 LEARNING_RATE_LIVE = 0.0
 
 
-def show_webcam(mirror=False):
+def show_webcam(mirror=False, is_leo=False):
+    if is_leo:
+        from src.get_cam import cap
 
-    phase_learning = True
-    frame_count = 0
-
+        cam = cap
+    else:
+        cam = cv2.VideoCatpure(0)
     run(cam)
 
 

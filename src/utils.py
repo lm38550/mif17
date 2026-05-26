@@ -8,24 +8,6 @@ backSub = cv2.createBackgroundSubtractorMOG2(
 )
 
 
-def get_mask(frame, background):
-
-    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
-
-    diff = cv2.absdiff(frame, background)
-    gray_diff = cv2.cvtColor(diff, cv2.COLOR_BGR2GRAY)
-    _, tresh_diff = cv2.threshold(gray_diff, 20, 255, cv2.THRESH_BINARY)
-
-    open_tresh_diff = cv2.morphologyEx(tresh_diff, cv2.MORPH_OPEN, kernel)
-    close_tresh_diff = cv2.morphologyEx(open_tresh_diff, cv2.MORPH_CLOSE, kernel)
-    blur_diff = cv2.GaussianBlur(close_tresh_diff, (5, 5), 0)
-
-    _, tresh_blur_diff = cv2.threshold(blur_diff, 10, 255, cv2.THRESH_BINARY)
-    tresh_blur_diff_inv = cv2.bitwise_not(tresh_blur_diff)
-
-    return tresh_blur_diff, tresh_blur_diff_inv
-
-
 def get_mask_HSV(frame, background):
     kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (10, 10))
 
@@ -156,44 +138,3 @@ def background_calibration(cam, nb_frame):
     median_frame = np.median(buffer, axis=0).astype(np.uint8)
     print("Finish calibration")
     return median_frame
-
-
-MORPH_ITER = 2
-KERNEL_SIZE = 5
-HISTORY = 500
-VAR_THRESHOLD = 50
-BLUR_MASK = 9
-FOND_COULEUR = (0, 255, 0)
-
-mog2 = cv2.createBackgroundSubtractorMOG2(HISTORY, VAR_THRESHOLD, detectShadows=True)
-
-kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (KERNEL_SIZE, KERNEL_SIZE))
-
-
-def operation(frame, learning_rate):
-
-    h, w = frame.shape[:2]
-
-    masque = mog2.apply(frame, learningRate=learning_rate)
-
-    masque = cv2.erode(masque, kernel, iterations=MORPH_ITER)
-    masque = cv2.dilate(masque, kernel, iterations=MORPH_ITER * 2)
-    masque = cv2.morphologyEx(masque, cv2.MORPH_CLOSE, kernel, iterations=MORPH_ITER)
-
-    # _, masque = cv2.threshold(masque, 150, 255, cv2.THRESH_BINARY)
-
-    if BLUR_MASK > 0:
-        masque = cv2.GaussianBlur(masque, (BLUR_MASK, BLUR_MASK), 0)
-
-    fond = cv2.blur(frame, (51, 51))
-
-    # Convertir masque en 3 canaux pour la composition
-    masque_3ch = cv2.merge([masque, masque, masque])
-    masque_float = masque_3ch.astype(float) / 255.0
-
-    # personne = frame * masque  |  fond_résultat = fond * (1 - masque)
-    personne = (frame.astype(float) * masque_float).astype(np.uint8)
-    fond_masque = (fond.astype(float) * (1.0 - masque_float)).astype(np.uint8)
-    resultat = cv2.add(personne, fond_masque)
-
-    return resultat
