@@ -1,13 +1,46 @@
 import cv2 as cv
 import numpy as np
+from collections import deque
 
 def show_webcam(mirror=False):
     cam = cv.VideoCapture(0)
     back_subtractor = cv.createBackgroundSubtractorMOG2(history=60, varThreshold=80,detectShadows=True)
-    learning_rate = 0.02
+    new_lr = 0.02
+
+    # Tableau contenant les 60 dernières frames
+    frame_history = deque(maxlen=15)
 
     while True:
         ret_val, img = cam.read()
+
+        # Sauvegarde de la frame actuelle
+        frame_history.append(img.copy())
+
+        # Différence entre la frame actuelle et celle d'il y a 60 frames
+        if len(frame_history) == 15:
+            old_frame = frame_history[0]
+
+            diff = cv.absdiff(img, old_frame)
+            gray_diff = cv.cvtColor(diff, cv.COLOR_BGR2GRAY)
+
+            # Nombre de pixels différents entre f et f-40
+            _, thresh_diff = cv.threshold(gray_diff, 25, 255, cv.THRESH_BINARY)
+            val_diff = cv.countNonZero(thresh_diff)
+
+            # Rabat val_diff entre 0.00005 et 0.02
+            min_diff = 300000
+            max_diff = 800000
+
+            clamped_diff = max(min(val_diff, max_diff), min_diff)
+            normalized = (clamped_diff - min_diff) / (max_diff - min_diff)
+
+            new_lr = 0.00005 + normalized * (0.012 - 0.00005)
+
+            print(f"val_diff={clamped_diff} | new_lr={new_lr}")
+
+            # Affichage de la différence
+            # cv.imshow('difference f-60 / f', gray_diff)
+
         if mirror: 
             img = cv.flip(img, 1)
         
@@ -24,20 +57,15 @@ def show_webcam(mirror=False):
         img = cv.cvtColor(hsv_eq, cv.COLOR_HSV2BGR) 
         """
 
-        if(learning_rate >= 0.00005) :
-            learning_rate = learning_rate / 1.05
-
-        print(learning_rate)
-
-        mask = back_subtractor.apply(img, learningRate= learning_rate)
+        mask = back_subtractor.apply(img, learningRate= new_lr)
         kernel_bruit = np.ones((7, 7), np.int8)
         mask = cv.morphologyEx(mask, cv.MORPH_OPEN, kernel_bruit)
         kernel_dilat = np.ones((3, 3), np.int8)
         mask = cv.dilate(mask, kernel_dilat, iterations=100)
-        mask = cv.erode(mask,kernel_dilat, iterations=90 )
+        mask = cv.erode(mask,kernel_dilat, iterations=80 )
 
         # --- Background blur separation ---
-        blur = cv.GaussianBlur(img, (57, 57), 0)
+        blur = cv.GaussianBlur(img, (87, 87), 0)
         _, fg_mask = cv.threshold(mask, 200, 255, cv.THRESH_BINARY)
         # Fill holes inside moving regions so the whole subject stays sharp
         fg_mask = cv.morphologyEx(fg_mask, cv.MORPH_CLOSE, kernel_bruit)
