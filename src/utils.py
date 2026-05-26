@@ -18,16 +18,16 @@ def get_mask(frame, background):
 
     open_tresh_diff = cv2.morphologyEx(tresh_diff, cv2.MORPH_OPEN, kernel)
     close_tresh_diff = cv2.morphologyEx(open_tresh_diff, cv2.MORPH_CLOSE, kernel)
-    blur_diff = cv2.GaussianBlur(close_tresh_diff, (21, 21), 0)
+    blur_diff = cv2.GaussianBlur(close_tresh_diff, (5, 5), 0)
 
-    _, tresh_blur_diff = cv2.threshold(blur_diff, 20, 255, cv2.THRESH_BINARY)
+    _, tresh_blur_diff = cv2.threshold(blur_diff, 10, 255, cv2.THRESH_BINARY)
     tresh_blur_diff_inv = cv2.bitwise_not(tresh_blur_diff)
 
     return tresh_blur_diff, tresh_blur_diff_inv
 
 
 def get_mask_HSV(frame, background):
-    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (10, 10))
 
     # Convertir en HSV avant le diff
     frame_hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
@@ -47,15 +47,31 @@ def get_mask_HSV(frame, background):
 
     diff_hsv = cv2.addWeighted(diff_hs, 0.7, diff_v, 0.3, 0)
 
-    _, thresh = cv2.threshold(diff_hsv, 20, 255, cv2.THRESH_BINARY)
+    _, thresh = cv2.threshold(diff_hsv, 10, 255, cv2.THRESH_BINARY)
 
     open_thresh = cv2.morphologyEx(thresh, cv2.MORPH_OPEN, kernel)
     close_thresh = cv2.morphologyEx(open_thresh, cv2.MORPH_CLOSE, kernel)
-    blur = cv2.GaussianBlur(close_thresh, (21, 21), 0)
+    blur = cv2.GaussianBlur(close_thresh, (51, 51), 0)
     _, final = cv2.threshold(blur, 20, 255, cv2.THRESH_BINARY)
 
     final_inv = cv2.bitwise_not(final)
     return final, final_inv
+
+
+def _make_debug_view(original, result, debug_1, debug_2):
+    """Grille 2x2 : original | résultat | masque | back-projection."""
+    mask_bgr = cv2.cvtColor(debug_1, cv2.COLOR_GRAY2BGR)
+
+    orig_annot = original.copy()
+
+    scale = 0.5
+    h_, w_ = original.shape[:2]
+    nh, nw = int(h_ * scale), int(w_ * scale)
+    imgs = [cv2.resize(i, (nw, nh)) for i in [orig_annot, result, mask_bgr, debug_2]]
+
+    top = np.hstack([imgs[0], imgs[1]])
+    bottom = np.hstack([imgs[2], imgs[3]])
+    return np.vstack([top, bottom])
 
 
 def run(cam):
@@ -74,7 +90,7 @@ def run(cam):
         background = cv2.bitwise_and(frame_blur, frame_blur, mask=tresh_blur_diff_inv)
         foreground = cv2.bitwise_and(frame, frame, mask=tresh_blur_diff)
 
-        result = cv2.add(foreground, background)
+        result_frame = cv2.add(foreground, background)
 
         selected_contours = []
         for contour in contours:
@@ -82,22 +98,35 @@ def run(cam):
             if cv2.contourArea(contour) > 5000:
                 selected_contours.append(contour)
 
+        debug_contour_frame = frame.copy()
+
         combined_mask_foreground = np.zeros_like(tresh_blur_diff, dtype=np.uint8)
         for contour in selected_contours:
             x, y, w, h = cv2.boundingRect(contour)
             hull = cv2.convexHull(contour)
             mask_foreground = np.zeros_like(tresh_blur_diff, dtype=np.uint8)
             cv2.drawContours(mask_foreground, [hull], -1, 255, -1)
+
             combined_mask_foreground = cv2.add(
                 combined_mask_foreground, mask_foreground
             )
 
+            cv2.drawContours(debug_contour_frame, [hull], -1, (0, 255, 0), 2)
+
         mask_background = cv2.bitwise_not(combined_mask_foreground)
 
-        background = cv2.bitwise_and(frame_blur, frame_blur, mask=mask_background)
-        foreground = cv2.bitwise_and(frame, frame, mask=combined_mask_foreground)
+        background_with_hull = cv2.bitwise_and(
+            frame_blur, frame_blur, mask=mask_background
+        )
+        foreground_with_hull = cv2.bitwise_and(
+            frame, frame, mask=combined_mask_foreground
+        )
 
-        result = cv2.add(foreground, background)
+        result_with_hull = cv2.add(background_with_hull, foreground_with_hull)
+
+        result = _make_debug_view(
+            frame, result_frame, tresh_blur_diff, debug_contour_frame
+        )
 
         cv2.imshow("bg", result)
         if cv2.waitKey(1) == 27:
