@@ -1,11 +1,9 @@
 import cv2 as cv
 import numpy as np
 
-kernel = np.ones((3, 3), np.int8)
-
 def show_webcam(mirror=False):
     cam = cv.VideoCapture(0)
-    back_subtractor = cv.createBackgroundSubtractorMOG2(history=60, varThreshold=20,detectShadows=True)
+    back_subtractor = cv.createBackgroundSubtractorMOG2(history=60, varThreshold=80,detectShadows=True)
     learning_rate = 0.02
 
     while True:
@@ -27,18 +25,23 @@ def show_webcam(mirror=False):
         """
 
         if(learning_rate >= 0.00005) :
-            learning_rate = learning_rate / 1.01
+            learning_rate = learning_rate / 1.05
+
+        print(learning_rate)
 
         mask = back_subtractor.apply(img, learningRate= learning_rate)
-        mask = cv.morphologyEx(mask, cv.MORPH_OPEN, kernel)
-        mask = cv.dilate(mask, kernel, iterations=3)
+        kernel_bruit = np.ones((7, 7), np.int8)
+        mask = cv.morphologyEx(mask, cv.MORPH_OPEN, kernel_bruit)
+        kernel_dilat = np.ones((3, 3), np.int8)
+        mask = cv.dilate(mask, kernel_dilat, iterations=100)
+        mask = cv.erode(mask,kernel_dilat, iterations=90 )
 
         # --- Background blur separation ---
-        blur = cv.GaussianBlur(img, (43, 43), 0)
+        blur = cv.GaussianBlur(img, (57, 57), 0)
         _, fg_mask = cv.threshold(mask, 200, 255, cv.THRESH_BINARY)
         # Fill holes inside moving regions so the whole subject stays sharp
-        fg_mask = cv.morphologyEx(fg_mask, cv.MORPH_CLOSE, kernel)
-        fg_mask = cv.dilate(fg_mask, kernel, iterations=1)
+        fg_mask = cv.morphologyEx(fg_mask, cv.MORPH_CLOSE, kernel_bruit)
+        fg_mask = cv.dilate(fg_mask, kernel_dilat, iterations=1)
         fg_mask_3 = cv.cvtColor(fg_mask, cv.COLOR_GRAY2BGR)
         bg_mask_3 = cv.bitwise_not(fg_mask_3)
         
@@ -58,27 +61,6 @@ def show_webcam(mirror=False):
 
                 hull = cv.convexHull(c)
                 cv.drawContours(img, [hull], -1, (0,255,0), 2)
-
-                # silhouette entière
-                cv.rectangle(img, (x, y), (x+w, y+h), 255, 2)
-
-                # tête = haut
-                head_h = int(h * 0.25)
-                cv.rectangle(img, (x, y), (x+w, y+head_h), 180, 2)
-
-                # torse = milieu
-                torso_y = y + head_h
-                torso_h = int(h * 0.45)
-                cv.rectangle(img, (x, torso_y), (x+w, torso_y+torso_h), 120, 2)
-
-                # bras/épaules = côtés du torse
-                arm_w = int(w * 0.25)
-
-                # bras gauche
-                cv.rectangle(img, (x, torso_y), (x+arm_w, torso_y+torso_h), 80, 2)
-
-                # bras droit
-                cv.rectangle(img, (x+w-arm_w, torso_y), (x+w, torso_y+torso_h), 80, 2)
 
         cv.imshow('my webcam', img)
         if cv.waitKey(1) == 27: 
