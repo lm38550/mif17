@@ -34,7 +34,7 @@ def show_webcam(mirror=False):
             clamped_diff = max(min(val_diff, max_diff), min_diff)
             normalized = (clamped_diff - min_diff) / (max_diff - min_diff)
 
-            new_lr = 0.00005 + normalized * (0.012 - 0.00005)
+            new_lr = 0.00005 + normalized * (0.012 - 0.00001)
 
             print(f"val_diff={clamped_diff} | new_lr={new_lr}")
 
@@ -58,15 +58,18 @@ def show_webcam(mirror=False):
         """
 
         mask = back_subtractor.apply(img, learningRate= new_lr)
+
         kernel_bruit = np.ones((7, 7), np.int8)
         mask = cv.morphologyEx(mask, cv.MORPH_OPEN, kernel_bruit)
+
         kernel_dilat = np.ones((3, 3), np.int8)
         mask = cv.dilate(mask, kernel_dilat, iterations=100)
+
         mask = cv.erode(mask,kernel_dilat, iterations=80 )
 
         # --- Background blur separation ---
         blur = cv.GaussianBlur(img, (87, 87), 0)
-        _, fg_mask = cv.threshold(mask, 200, 255, cv.THRESH_BINARY)
+        _, fg_mask = cv.threshold(mask, 180, 255, cv.THRESH_BINARY)
         # Fill holes inside moving regions so the whole subject stays sharp
         fg_mask = cv.morphologyEx(fg_mask, cv.MORPH_CLOSE, kernel_bruit)
         fg_mask = cv.dilate(fg_mask, kernel_dilat, iterations=1)
@@ -76,19 +79,6 @@ def show_webcam(mirror=False):
         fg = cv.bitwise_and(img, fg_mask_3)
         bg = cv.bitwise_and(blur, bg_mask_3)
         img = cv.add(fg, bg)
-
-        contours, _ = cv.findContours(mask, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE)
-
-        if contours:
-            # garder le plus grand contour
-            c = max(contours, key=cv.contourArea)
-
-            # éviter les petits faux positifs
-            if cv.contourArea(c) > 5000:
-                x, y, w, h = cv.boundingRect(c)
-
-                hull = cv.convexHull(c)
-                cv.drawContours(img, [hull], -1, (0,255,0), 2)
 
         cv.imshow('my webcam', img)
         if cv.waitKey(1) == 27: 
