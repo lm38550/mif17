@@ -1,11 +1,23 @@
+import time
+
 import cv2
 import numpy as np
 
-backSub = cv2.createBackgroundSubtractorMOG2(
-    history=500,  # Nombre de frames utilisées pour apprendre le fond
-    varThreshold=16,  # Sensibilité aux changements
-    detectShadows=False,  # Désactive la détection des ombres
-)
+SCREEN_W = 1280
+SCREEN_H = 800
+
+
+def get_frame(cam):
+    ret, frame = cam.read()
+
+    frame = cv2.resize(frame, (SCREEN_W, SCREEN_H))
+
+    if not ret:
+        cam.release()
+        cv2.destroyAllWindows()
+        raise ValueError("Impossible de lire la frame")
+
+    return ret, frame
 
 
 def get_mask_HSV(frame, background):
@@ -56,44 +68,89 @@ def _make_debug_view(original, result, debug_1, debug_2):
     return np.vstack([top, bottom])
 
 
+def create_volume_anglobant(frame, mask):
+
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+    selected_contours = []
+    for contour in contours:
+        # Ignorer les trop petits contours (bruit)
+        if cv2.contourArea(contour) > 5000:
+            selected_contours.append(contour)
+
+    debug_contour_frame = frame.copy()
+
+    combined_mask_foreground = np.zeros_like(mask, dtype=np.uint8)
+    for contour in selected_contours:
+        x, y, w, h = cv2.boundingRect(contour)
+        hull = cv2.convexHull(contour)
+        mask_foreground = np.zeros_like(mask, dtype=np.uint8)
+        cv2.drawContours(mask_foreground, [hull], -1, 255, -1)
+
+        combined_mask_foreground = cv2.add(combined_mask_foreground, mask_foreground)
+
+        cv2.drawContours(debug_contour_frame, [hull], -1, (0, 255, 0), 2)
+
+    return combined_mask_foreground, debug_contour_frame
+
+
+def background_calibration(cam, nb_frame):
+    print("Starting calibration")
+    buffer = []
+    for _ in range(nb_frame):
+        ret, frame = get_frame(cam)
+        buffer.append(frame)
+    median_frame = np.median(buffer, axis=0).astype(np.uint8)
+    print("Finish calibration")
+    return median_frame
+
+
 def run(cam):
+    learning = False
+    bg_reff = None
+    last_update_time = 0
+    COOLDOWN_SECONDS = 0.01  # Délai minimal entre 2 recalibrations (en secondes)
+    BACKGROUND_UPDATE_THRESHOLD = 0.2  # Seuil de différence (0.3 = 30%)
+    UPDATE_RATE = 0.05  # Taux de mise à jour (5% par frame)
+    AUTO_UPDATE = True
+
     bg_reff = background_calibration(cam, 30)
     while True:
         ret, frame = get_frame(cam)
+
+        if learning:
+            bg_reff = cv2.addWeighted(
+                bg_reff, 1 - UPDATE_RATE, frame, UPDATE_RATE, 0
+            ).astype(np.uint8)
+            learning = False
 
         frame_blur = cv2.GaussianBlur(frame, (51, 51), 0)
 
         tresh_blur_diff, tresh_blur_diff_inv = get_mask_HSV(frame, bg_reff)
 
-        contours, _ = cv2.findContours(
-            tresh_blur_diff, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
-        )
+        current_time = time.time()
+        if (
+            current_time - last_update_time > COOLDOWN_SECONDS and AUTO_UPDATE
+        ):  # Vérifie le cooldown
+            # Calcule le ratio de pixels différents
+            diff_ratio = cv2.countNonZero(tresh_blur_diff) / (
+                frame.shape[0] * frame.shape[1]
+            )
+            if diff_ratio > BACKGROUND_UPDATE_THRESHOLD:
+                print(
+                    f"Arrière-plan trop différent ({diff_ratio:.2%} > {BACKGROUND_UPDATE_THRESHOLD:.2%}). Recalibration..."
+                )
+                learning = True
+                last_update_time = current_time  # Réinitialise le cooldown
 
         background = cv2.bitwise_and(frame_blur, frame_blur, mask=tresh_blur_diff_inv)
         foreground = cv2.bitwise_and(frame, frame, mask=tresh_blur_diff)
 
         result_frame = cv2.add(foreground, background)
 
-        selected_contours = []
-        for contour in contours:
-            # Ignorer les trop petits contours (bruit)
-            if cv2.contourArea(contour) > 5000:
-                selected_contours.append(contour)
-
-        debug_contour_frame = frame.copy()
-
-        combined_mask_foreground = np.zeros_like(tresh_blur_diff, dtype=np.uint8)
-        for contour in selected_contours:
-            x, y, w, h = cv2.boundingRect(contour)
-            hull = cv2.convexHull(contour)
-            mask_foreground = np.zeros_like(tresh_blur_diff, dtype=np.uint8)
-            cv2.drawContours(mask_foreground, [hull], -1, 255, -1)
-
-            combined_mask_foreground = cv2.add(
-                combined_mask_foreground, mask_foreground
-            )
-
-            cv2.drawContours(debug_contour_frame, [hull], -1, (0, 255, 0), 2)
+        combined_mask_foreground, debug_contour_frame = create_volume_anglobant(
+            frame, tresh_blur_diff
+        )
 
         mask_background = cv2.bitwise_not(combined_mask_foreground)
 
@@ -107,34 +164,10 @@ def run(cam):
         result_with_hull = cv2.add(background_with_hull, foreground_with_hull)
 
         result = _make_debug_view(
-            frame, result_frame, tresh_blur_diff, debug_contour_frame
+            frame, result_with_hull, tresh_blur_diff, debug_contour_frame
         )
 
         cv2.imshow("bg", result)
         if cv2.waitKey(1) == 27:
             break  # esc to quit
     cv2.destroyAllWindows()
-
-
-def get_frame(cam):
-    ret, frame = cam.read()
-
-    frame = cv2.resize(frame, (1280, 800))
-
-    if not ret:
-        cam.release()
-        cv2.destroyAllWindows()
-        raise ValueError("Impossible de lire la frame")
-
-    return ret, frame
-
-
-def background_calibration(cam, nb_frame):
-    print("Starting calibration")
-    buffer = []
-    for _ in range(nb_frame):
-        ret, frame = get_frame(cam)
-        buffer.append(frame)
-    median_frame = np.median(buffer, axis=0).astype(np.uint8)
-    print("Finish calibration")
-    return median_frame
