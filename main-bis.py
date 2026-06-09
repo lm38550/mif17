@@ -5,7 +5,6 @@ from collections import deque
 def show_webcam(mirror=False):
     cam = cv.VideoCapture(0)
     back_subtractor = cv.createBackgroundSubtractorMOG2(history=60, varThreshold=80,detectShadows=True)
-    new_lr = 0.02
 
     # Tableau contenant les 60 dernières frames
     frame_history = deque(maxlen=15)
@@ -27,7 +26,6 @@ def show_webcam(mirror=False):
             _, thresh_diff = cv.threshold(gray_diff, 25, 255, cv.THRESH_BINARY)
             val_diff = cv.countNonZero(thresh_diff)
 
-            # Rabat val_diff entre 0.00005 et 0.02
             min_diff = 300000
             max_diff = 800000
 
@@ -43,19 +41,6 @@ def show_webcam(mirror=False):
 
         if mirror: 
             img = cv.flip(img, 1)
-        
-        """
-        # Smoothing
-        img = cv.bilateralFilter(img, 5, 75, 75)
-
-        # Equalization
-        hsv = cv.cvtColor(img, cv.COLOR_BGR2HSV)
-        h, s, v = cv.split(hsv)
-        clahe = cv.createCLAHE(clipLimit=2.0, tileGridSize=(8,8))
-        v_eq = clahe.apply(v)
-        hsv_eq = cv.merge([h, s, v_eq])
-        img = cv.cvtColor(hsv_eq, cv.COLOR_HSV2BGR) 
-        """
 
         mask = back_subtractor.apply(img, learningRate= new_lr)
 
@@ -64,7 +49,6 @@ def show_webcam(mirror=False):
 
         kernel_dilat = np.ones((3, 3), np.int8)
         mask = cv.dilate(mask, kernel_dilat, iterations=100)
-
         mask = cv.erode(mask,kernel_dilat, iterations=80 )
 
         # --- Background blur separation ---
