@@ -3,11 +3,12 @@ import numpy as np
 from collections import deque
 
 def show_webcam(mirror=False):
-    cam = cv.VideoCapture(0)
+    cam = cv.VideoCapture(1)
     back_subtractor = cv.createBackgroundSubtractorMOG2(history=60, varThreshold=80,detectShadows=True)
 
     # Tableau contenant les 60 dernières frames
     frame_history = deque(maxlen=15)
+    new_lr = 0.02
 
     while True:
         ret_val, img = cam.read()
