@@ -1,3 +1,9 @@
+# Contexte
+
+Dans le cadre de l'UE d'analyse d'image (MIF17) à l'UCBL Lyon 1
+Nous avons réalisé ce projet en groupe orienté sur la recherche et la compréhension des différentes techniques de segmentation
+Pour découvrir les différentes approches de chaque membre du groupe vous pouvez naviguer entre les différentes branches.
+
 # Extraction de premier plan et segmentation des parties du corps
 
 Le projet est découpé en trois branches chacune utilisant des modélisations différentes.  
