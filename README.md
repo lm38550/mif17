@@ -19,6 +19,13 @@ Les codes sont indépendants.
 		* Isolement du sujet par un masque rectangulaire.
 		* Floutage du masque pour des transitions plus douces entre le flou d'arrière-plan et le sujet au premier plan.
 * La branche de Louis MOREL : `louis`.
+	* Initialisation d’un modèle d’arrière-plan grâce à MOG2 avec une phase d’apprentissage progressive.
+	* Diminution progressive du learning rate afin de permettre au modèle de s’adapter aux premiers changements puis de stabiliser l’arrière-plan.
+	* Application d’une ouverture morphologique sur le masque pour supprimer le bruit et les petites zones parasites.
+	* Détection des contours sur le masque obtenu afin d’isoler les objets au premier plan.
+	* Sélection du plus grand contour pour conserver uniquement le sujet principal et éviter les faux positifs.
+	* Utilisation d’une convex hull pour obtenir une silhouette plus complète et plus régulière du sujet.
+	* Extraction de la zone occupée par le sujet grâce à une boîte englobante rectangulaire.
 * La branche de Léo MORIN : `branch-leo`.
 	- Approche utilisée:
 		- Soustraction d'arrière-plan basée sur la différence HSV (insensible aux ombres grâce à la pondération des canaux Hue/Saturation/Value).
