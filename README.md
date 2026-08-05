@@ -1,3 +1,7 @@
+# Date
+
+Ce projet a été réalisé pendant mon Master 1, de Février à Juin 2026
+
 # Contexte
 
 Dans le cadre de l'UE d'analyse d'image (MIF17) à l'UCBL Lyon 1  
